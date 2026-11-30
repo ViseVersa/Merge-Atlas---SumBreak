@@ -30,8 +30,15 @@ $env:Path = "$PWD\.tools\node;$env:Path"
 | `npm test` | Logic tests: engine, hint timer, save/reload, adaptive order |
 | `npm run generate` | Rebuild the campaign manifest from its seed (deterministic) |
 | `npm run check` | Type-check + tests + validation |
+| `npm run deploy` | Build and publish to GitHub Pages |
 
 Add `?debug` to the URL to expose the game store as `window.__mergeAtlas` (for example `__mergeAtlas.debugUnlockAll()`).
+
+## Play online
+
+The production build is published with GitHub Pages at https://viseversa.github.io/Merge-Atlas---SumBreak/ and is served from the `gh-pages` branch. It works in a phone browser; use "Add to Home screen" for an app-style icon.
+
+To publish a new version after changing the game, run `npm run deploy`. It rebuilds and replaces the contents of the `gh-pages` branch with the new `dist` folder. Progress is saved per site address, so the online copy and a local `npm run dev` copy keep separate saves.
 
 ## How to play
 

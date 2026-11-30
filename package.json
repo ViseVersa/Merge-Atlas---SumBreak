@@ -11,7 +11,8 @@
     "generate": "tsx scripts/generate.ts",
     "validate": "tsx scripts/validate.ts",
     "test": "tsx scripts/test.ts",
-    "check": "tsc --noEmit && tsx scripts/test.ts && tsx scripts/validate.ts"
+    "check": "tsc --noEmit && tsx scripts/test.ts && tsx scripts/validate.ts",
+    "deploy": "node scripts/deploy.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",
