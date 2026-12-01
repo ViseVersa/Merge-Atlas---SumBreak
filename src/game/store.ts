@@ -644,6 +644,19 @@ export class GameStore {
     return solve(rules, s.state).status === 'dead';
   }
 
+  /**
+   * Whether the "no way to finish" panel should appear without being asked.
+   * Ordinarily only when no merge is left at all, so working out that a line
+   * is lost stays part of the puzzle (the Hint button says so on request). On a
+   * guided board the player is still being taught, so it appears the moment
+   * the board can no longer be cleared.
+   */
+  isStuck(guided: boolean): boolean {
+    const s = this.session;
+    if (!s || s.cleared) return false;
+    return guided ? this.isDead() : !this.hasMoves();
+  }
+
   hasMoves(): boolean {
     const s = this.session;
     const rules = this.snap.rules;

@@ -39,6 +39,7 @@ import {
   worldFrontier,
 } from '../src/game/progress';
 import { hintRemainingSec, hintThresholdSec } from '../src/game/hintTimer';
+import { BoardInfo, introFor, introNeeded, isGuided, isNovice } from '../src/game/teaching';
 import { PerfRecord, assignPuzzle, groupLevels, moodFrom } from '../src/game/ordering';
 
 let passed = 0;
@@ -1112,6 +1113,91 @@ test('pressing Replay straight after a clear does not lose the pending animation
   assert.equal(b.getSnapshot().justFinishedWorld, 8);
   b.restart();
   assert.equal(b.getSnapshot().justFinishedWorld, 8, 'the same holds for a world that was just finished');
+});
+
+console.log('\nteaching follows the player');
+const boardOf = (store: GameStore): BoardInfo => {
+  const s = store.getSnapshot().session!;
+  return { kind: s.kind, cleared: s.cleared, def: s.def, world: Math.floor((s.level - 1) / 100) };
+};
+
+test('the first board anyone plays is guided, whichever world it is in', () => {
+  const store = new GameStore(new MemoryStorage());
+  store.openLevel(701);
+  let data = store.getSnapshot().data;
+  assert.equal(isGuided(data, boardOf(store)), true);
+  assert.equal(isNovice(data, boardOf(store)), true);
+  assert.ok(store.guideMove(), 'there is a move to show');
+  assert.deepEqual(introFor(data, boardOf(store)), { firstVisit: true, newRules: [], novice: true }, 'the world card covers its own rule');
+  store.markWorldSeen(7);
+  clearWith(store, 3);
+  assert.equal(isGuided(store.getSnapshot().data, boardOf(store)), false, 'a cleared board is not guided');
+
+  store.openLevel(702);
+  data = store.getSnapshot().data;
+  assert.equal(isGuided(data, boardOf(store)), false, 'after one clear the guide is gone');
+  assert.equal(isNovice(data, boardOf(store)), false);
+  assert.deepEqual(introFor(data, boardOf(store)), { firstVisit: false, newRules: [], novice: false });
+  assert.equal(introNeeded(introFor(data, boardOf(store))), false);
+});
+
+test('tutorial levels are always guided and never show a new-rule list', () => {
+  const store = new GameStore(new MemoryStorage());
+  store.openLevel(1);
+  assert.equal(isGuided(store.getSnapshot().data, boardOf(store)), true);
+  assert.equal(isNovice(store.getSnapshot().data, boardOf(store)), false, 'the tutorial text does the teaching');
+  clearRun(store, 1, 2);
+  store.openLevel(3); // the goal-ring tutorial, opened without ever closing the world card
+  const data = store.getSnapshot().data;
+  assert.ok(!data.seenRules.includes('goal'));
+  assert.equal(isGuided(data, boardOf(store)), true, 'guided even after earlier clears');
+  assert.deepEqual(introFor(data, boardOf(store)).newRules, []);
+});
+
+test('a board that mixes in rules from unvisited worlds lists exactly the unmet ones', () => {
+  const summit = new GameStore(new MemoryStorage());
+  summit.openLevel(901); // coral and a one-way gear, and Atlas Summit has no rule of its own
+  assert.deepEqual(introFor(summit.getSnapshot().data, boardOf(summit)), {
+    firstVisit: true,
+    newRules: ['block', 'oneWay'],
+    novice: true,
+  });
+  summit.markRulesSeen(['oneWay']);
+  assert.deepEqual(introFor(summit.getSnapshot().data, boardOf(summit)).newRules, ['block']);
+
+  const frost = new GameStore(new MemoryStorage());
+  frost.debugUnlockAll();
+  frost.markWorldSeen(4);
+  frost.openLevel(425); // frost (its home rule) plus goal ring and coral
+  const intro = introFor(frost.getSnapshot().data, boardOf(frost));
+  assert.equal(intro.firstVisit, false);
+  assert.ok(intro.newRules.includes('goal') && !intro.newRules.includes('frost'));
+  assert.equal(introNeeded(intro), true);
+});
+
+test('a guided board says so the moment it is lost; an ordinary board only when no merge is left', () => {
+  const store = new GameStore(new MemoryStorage());
+  store.openLevel(501);
+  assert.equal(store.isStuck(true), false);
+  const g = store.guideMove()!;
+  assert.ok(store.move(g.to, g.from), 'the guided merge made the wrong way round is legal');
+  assert.equal(store.isDead(), true, 'and loses the board');
+  assert.equal(store.hasMoves(), true, 'while other merges remain');
+  assert.equal(store.isStuck(true), true, 'a guided board reports it');
+  assert.equal(store.isStuck(false), false, 'an ordinary board would stay quiet');
+  store.undo();
+  assert.equal(store.isStuck(true), false);
+
+  const plain = new GameStore(new MemoryStorage());
+  clearRun(plain, 1, 1);
+  plain.openLevel(2);
+  plain.move(1, 0); // strands the 4s: nothing can merge
+  assert.equal(plain.isStuck(false), true);
+  assert.equal(plain.isStuck(true), true);
+  // a board left stuck is still stuck when it is resumed or reloaded
+  plain.showWorld(0);
+  plain.openLevel(2);
+  assert.equal(plain.isStuck(false), true, 'so the panel can be shown again on return');
 });
 
 console.log('\ncampaign data');

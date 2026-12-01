@@ -4,8 +4,10 @@ import { RULE_HOME, RULE_INFO, RULE_INTRO, RuleKey, WORLDS, rulesInPlay, valueRa
 import { BlockReason, Move, MoveEvents, initialState, tileCount } from '../engine/engine';
 import { audio, buzz } from '../game/audio';
 import { explainDead } from '../game/hintText';
+import { hintRemainingSec } from '../game/hintTimer';
 import { isAtlasComplete, isLastOfWorld, totalCleared } from '../game/progress';
 import type { Snapshot } from '../game/store';
+import { introFor, introNeeded, isGuided, isNovice } from '../game/teaching';
 import { Board, BoardHandle } from './Board';
 import { Dialog, useDialogClose } from './Dialog';
 import {
@@ -97,12 +99,17 @@ export function GameScreen({ snap, reduced, menuOpen, openSettings }: Props) {
   const world = worldOf(level);
   const theme = WORLDS[world];
   const milestone = session.kind === 'milestone' || session.kind === 'finale';
+  const board = { kind: session.kind, cleared: session.cleared, def, world };
+  // Guided moves: always on the three tutorial levels, and on the first board of a player who started elsewhere.
+  const guided = isGuided(snap.data, board);
+  const basics = isNovice(snap.data, board);
 
   const boardRef = useRef<BoardHandle>(null);
   const [hint, setHint] = useState<Move | null>(null);
   const [hintSeq, setHintSeq] = useState(0);
   const [msg, setMsg] = useState<Msg | null>(null);
-  const [dead, setDead] = useState<string | null>(null);
+  // A board can already be stuck when it is opened: left that way earlier, or reloaded.
+  const [dead, setDead] = useState<string | null>(() => (store.isStuck(guided) ? explainDead(rules, session.state) : null));
   const [deadSeq, setDeadSeq] = useState(0);
   const [undoFx, setUndoFx] = useState<{ cells: number[]; seq: number } | null>(null);
   const [entrySeq, setEntrySeq] = useState(0);
@@ -112,17 +119,11 @@ export function GameScreen({ snap, reduced, menuOpen, openSettings }: Props) {
   const [live, setLive] = useState('');
   // What this board has to introduce: the world itself on a first visit, plus any rule the player has
   // not met in whichever worlds they have played. Captured once, so marking them seen cannot change the card mid-read.
-  const [intro] = useState(() => {
-    const firstVisit = !snap.data.seenWorlds.includes(world);
-    const skip = session.cleared || session.kind === 'tutorial';
-    const newRules = skip ? [] : store.unseenRules(def).filter((k) => !(firstVisit && k === theme.rule));
-    // someone who has never cleared a board, starting somewhere other than the tutorial
-    const novice = snap.data.firstClears === 0 && session.kind !== 'tutorial' && !session.cleared;
-    return { firstVisit, newRules, novice };
-  });
-  const [introOpen, setIntroOpen] = useState(() => intro.firstVisit || intro.newRules.length > 0);
+  const [intro] = useState(() => introFor(snap.data, board));
+  const [introOpen, setIntroOpen] = useState(() => introNeeded(intro));
   const [banner, setBanner] = useState(() => lastWorldShown !== world && !introOpen);
   const msgTimer = useRef(0);
+  const clearTimer = useRef(0);
   const seq = useRef(0);
 
   const start = useMemo(() => initialState(def), [def]);
@@ -188,22 +189,33 @@ export function GameScreen({ snap, reduced, menuOpen, openSettings }: Props) {
     setMsg({ text, tone, seq: ++seq.current });
     if (!sticky) msgTimer.current = window.setTimeout(() => setMsg(null), 3200);
   }, []);
-  useEffect(() => () => window.clearTimeout(msgTimer.current), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(msgTimer.current);
+      window.clearTimeout(clearTimer.current);
+    },
+    [],
+  );
 
   // Any board change clears the hint highlight and re-checks for a stuck board.
   const stateRef = useRef(session.state);
+  const deadRef = useRef(dead);
+  deadRef.current = dead;
   useEffect(() => {
     if (stateRef.current === session.state) return;
     stateRef.current = session.state;
     setHint(null);
     setMsg((m) => (m && m.tone === 'hint' ? null : m));
-    if (!session.cleared && !store.hasMoves()) {
+    if (store.isStuck(guided)) {
       setDead(explainDead(rules, session.state));
-      setDeadSeq((n) => n + 1);
-      audio.play('dead');
-      buzz([20, 60, 20]);
+      if (deadRef.current === null) {
+        // announce it once; stepping back through further lost positions stays quiet
+        setDeadSeq((n) => n + 1);
+        audio.play('dead');
+        buzz([20, 60, 20]);
+      }
     } else setDead(null);
-  }, [session.state, session.cleared, rules]);
+  }, [session.state, session.cleared, rules, guided]);
 
   // ------------------------------------------------------------ commit
   const commit = useCallback(
@@ -229,7 +241,7 @@ export function GameScreen({ snap, reduced, menuOpen, openSettings }: Props) {
         const completesAtlas = session.firstTime && isAtlasComplete(store.getSnapshot().data.completed);
         const big = session.kind === 'milestone' || session.kind === 'finale' || completesAtlas;
         window.setTimeout(() => audio.play(big ? 'milestone' : 'clear'), 160);
-        window.setTimeout(() => setShowClear(true), reduced ? 250 : big ? 1500 : world === 9 ? 1200 : 850);
+        clearTimer.current = window.setTimeout(() => setShowClear(true), reduced ? 250 : big ? 1500 : world === 9 ? 1200 : 850);
       }
       return ev;
     },
@@ -258,6 +270,7 @@ export function GameScreen({ snap, reduced, menuOpen, openSettings }: Props) {
   const doRestart = useCallback(() => {
     boardRef.current?.flush();
     if (!store.restart()) return;
+    window.clearTimeout(clearTimer.current); // a clear sheet still on its way belongs to the board being replaced
     setShowClear(false);
     setUndoFx(null);
     setDead(null);
@@ -329,9 +342,6 @@ export function GameScreen({ snap, reduced, menuOpen, openSettings }: Props) {
   }, [doUndo, doRestart, doHint, toMap]);
 
   // ------------------------------------------------------------ guidance text
-  // Guided moves: always on the three tutorial levels, and on the very first board of a player who started elsewhere.
-  const basics = snap.data.firstClears === 0 && session.kind !== 'tutorial';
-  const guided = (session.kind === 'tutorial' || basics) && !session.cleared;
   const guide = useMemo(
     () => (guided ? store.guideMove() : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -343,7 +353,7 @@ export function GameScreen({ snap, reduced, menuOpen, openSettings }: Props) {
   else if (basics && guide) helper = BASICS;
   else if (session.kind === 'intro' && session.moves === 0) helper = theme.ruleText;
 
-  const remaining = session.hintUnlocked ? 0 : Math.max(0, Math.ceil(session.hintThresholdSec - session.elapsedMs / 1000));
+  const remaining = session.hintUnlocked ? 0 : hintRemainingSec(session.elapsedMs, session.hintThresholdSec);
   const kindLabel =
     session.kind === 'finale' ? 'Finale' : session.kind === 'milestone' ? 'Milestone' : session.kind === 'tutorial' ? 'Tutorial' : session.kind === 'intro' ? 'New rule' : '';
 
