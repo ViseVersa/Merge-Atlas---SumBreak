@@ -1017,7 +1017,12 @@ test('hopping between worlds after every level still deals all 1,000 puzzles exa
 test('playing the worlds backwards works, and only the last clear completes the atlas', () => {
   let completeAt = -1;
   let afterSummit = false;
-  const store = playInOrder('steady', new MemoryStorage(), summitFirst, (st, n) => {
+  const finaleMem = new MemoryStorage();
+  const store = playInOrder('steady', finaleMem, summitFirst, (st, n) => {
+    if (n === 100) {
+      st.goto('finale');
+      assert.equal(st.getSnapshot().data.screen, 'map', 'no finale while 900 boards remain');
+    }
     const done = st.getSnapshot().data.completed;
     if (n === 100) {
       afterSummit = true;
@@ -1033,6 +1038,15 @@ test('playing the worlds backwards works, and only the last clear completes the 
   for (let lv = 1; lv <= LEVEL_COUNT; lv++) assert.equal(a[lv], lv, 'a steady player still gets the designed order');
   assert.equal(store.continueLevel(), null);
   for (let w = 0; w < 10; w++) assert.equal(worldFrontier(store.getSnapshot().data.completed, w), null);
+  // the finale opens now, is not replayed by a reload, and replays are not first-time clears
+  store.goto('finale');
+  assert.equal(store.getSnapshot().data.screen, 'finale');
+  const reloaded = new GameStore(finaleMem);
+  assert.equal(reloaded.getSnapshot().data.screen, 'map', 'a reload lands on the atlas, not back in the finale');
+  assert.equal(reloaded.openLevel(500), true);
+  assert.equal(reloaded.getSnapshot().session!.firstTime, false, 'a replay after completion must not look like the completing clear');
+  reloaded.goto('finale');
+  assert.equal(reloaded.getSnapshot().data.screen, 'finale', 'and the finale can be watched again');
 });
 
 console.log('\nsave hardening');
@@ -1198,6 +1212,111 @@ test('a guided board says so the moment it is lost; an ordinary board only when 
   plain.showWorld(0);
   plain.openLevel(2);
   assert.equal(plain.isStuck(false), true, 'so the panel can be shown again on return');
+});
+
+console.log('\nfinale, reset and replay');
+test('firstTime marks the first clear of a level and nothing after it', () => {
+  const mem = new MemoryStorage();
+  const store = new GameStore(mem);
+  store.openLevel(1);
+  assert.equal(store.getSnapshot().session!.firstTime, true);
+  clearWith(store, 2);
+  assert.equal(store.getSnapshot().session!.firstTime, true, 'still true on the cleared board, which is what the clear sheet reads');
+  assert.equal(new GameStore(mem).getSnapshot().session!.firstTime, true, 'and after a reload on that sheet');
+  store.restart();
+  assert.equal(store.getSnapshot().session!.firstTime, false, 'Replay is not a first clear');
+  clearWith(store, 2);
+  store.showWorld(0);
+  store.openLevel(1);
+  assert.equal(store.getSnapshot().session!.firstTime, false, 'nor is reopening a cleared level');
+  assert.equal(store.getSnapshot().data.firstClears, 1);
+});
+
+test('Replay is a brand-new attempt, and a worse replay never overwrites the best record', () => {
+  const store = new GameStore(new MemoryStorage());
+  clearRun(store, 1, 1);
+  store.openLevel(2);
+  store.advanceTime(50000); // long enough to unlock the hint
+  assert.equal(store.getSnapshot().session!.hintUnlocked, true);
+  store.move(0, 1);
+  store.move(1, 2);
+  const id = store.getSnapshot().session!.puzzleId;
+  assert.deepEqual(store.getSnapshot().data.completed[2], { moves: 2, par: true, timeMs: 50000 });
+
+  assert.equal(store.restart(), true); // "Replay" on the clear sheet
+  const s = store.getSnapshot().session!;
+  assert.equal(s.puzzleId, id, 'same puzzle');
+  assert.deepEqual([s.elapsedMs, s.moves, s.restarts, s.hintsUsed, s.hintUnlocked, s.cleared], [0, 0, 0, 0, false, false]);
+  store.advanceTime(90000);
+  store.move(1, 0); // a wasted merge
+  store.undo();
+  store.move(0, 1);
+  store.move(1, 2);
+  assert.equal(store.getSnapshot().session!.moves, 3);
+  assert.deepEqual(store.getSnapshot().data.completed[2], { moves: 2, par: true, timeMs: 50000 }, 'best moves, par and time are kept');
+});
+
+test('Reset progress erases everything except the settings', () => {
+  const mem = new MemoryStorage();
+  mem.setItem(SAVE_KEY, JSON.stringify({ v: 1, unlocked: 500, completed: { 1: sampleCompletion }, sessions: {}, seenWorlds: [0] }));
+  const store = new GameStore(mem);
+  assert.equal(store.isUnlocked(400), true, 'the old save had this open');
+  store.setSetting('mute', true);
+  store.debugUnlockAll();
+  store.openLevel(101);
+  const first = getPuzzle(store.getSnapshot().session!.puzzleId).sol[0];
+  store.move(first[0], first[1]);
+  store.markWorldSeen(1);
+
+  store.resetProgress();
+  const check = (st: GameStore, when: string) => {
+    const d = st.getSnapshot().data;
+    assert.deepEqual(d.completed, {}, when);
+    assert.deepEqual(d.sessions, {}, when);
+    assert.deepEqual([d.active, d.last, d.firstClears, d.clock], [null, null, 0, 0], when);
+    assert.deepEqual([d.seenRules, d.seenWorlds, d.history, d.firstClearSecs, d.assignments], [[], [], [], [], {}], when);
+    assert.equal(d.unlocked, undefined, `the old unlock floor is gone ${when}`);
+    assert.ok(!d.allOpen, when);
+    assert.deepEqual([d.screen, d.mapView, d.mapWorld], ['home', 'worlds', 0], when);
+    assert.equal(d.settings.mute, true, `settings are kept ${when}`);
+    assert.equal(st.getSnapshot().session, null, when);
+    assert.equal(st.isUnlocked(2), false, when);
+    assert.equal(st.isUnlocked(400), false, when);
+    assert.equal(st.isUnlocked(901), true, when);
+    assert.equal(st.continueLevel(), null, when);
+    assert.deepEqual([st.getSnapshot().justUnlocked, st.getSnapshot().justFinishedWorld], [null, null], when);
+  };
+  check(store, 'straight after the reset');
+  check(new GameStore(mem), 'after a reload');
+});
+
+test('opening a level points the atlas at its world; leaving for the title screen drops pending cues', () => {
+  const mem = new MemoryStorage();
+  const store = new GameStore(mem);
+  assert.equal(store.getSnapshot().data.mapView, 'worlds');
+  store.openLevel(601);
+  assert.deepEqual([store.getSnapshot().data.mapView, store.getSnapshot().data.mapWorld], ['levels', 6]);
+  const again = new GameStore(mem);
+  assert.deepEqual([again.getSnapshot().data.screen, again.getSnapshot().data.mapView, again.getSnapshot().data.mapWorld], ['game', 'levels', 6]);
+  clearWith(again, 3);
+  assert.equal(again.getSnapshot().justUnlocked, 602);
+  again.goto('home');
+  assert.equal(again.getSnapshot().justUnlocked, null);
+  assert.equal(again.getSnapshot().data.sessions[601], undefined, 'finished boards are not kept');
+  again.showWorlds();
+  assert.equal(again.getSnapshot().data.mapView, 'worlds');
+  assert.equal(again.getSnapshot().justUnlocked, null, 'nothing left to replay on the atlas');
+});
+
+test('the spike guard stops a third hardest-first deal in a row', () => {
+  // one synthetic group, levels 11 to 20: score rises with the id, nothing fixed, median score 16
+  const metas = Array.from({ length: 20 }, (_, i) => ({ id: i + 1, score: i + 1, fixed: false }));
+  assert.equal(assignPuzzle(13, { 11: 20, 12: 19 }, metas, 'tough'), 13, 'two above-median boards in a row: back to the designed slot');
+  assert.equal(assignPuzzle(13, { 11: 20, 12: 11 }, metas, 'tough'), 19, 'only one of the two was above the median: hardest left');
+  assert.equal(assignPuzzle(13, { 11: 16, 12: 20 }, metas, 'tough'), 19, 'a board exactly at the median does not count as a spike');
+  assert.equal(assignPuzzle(12, { 11: 20 }, metas, 'tough'), 19, 'one predecessor is not a streak');
+  assert.equal(assignPuzzle(13, { 11: 20, 12: 19 }, metas, 'gentle'), 11, 'gentle is never held back');
+  assert.equal(assignPuzzle(13, { 11: 20, 12: 19 }, metas, 'neutral'), 13);
 });
 
 console.log('\ncampaign data');
