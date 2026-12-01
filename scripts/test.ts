@@ -1214,6 +1214,35 @@ test('a guided board says so the moment it is lost; an ordinary board only when 
   assert.equal(plain.isStuck(false), true, 'so the panel can be shown again on return');
 });
 
+console.log('\nclock');
+test('the play clock does not rewrite the save or redraw the screen every second', () => {
+  const mem = new MemoryStorage();
+  const store = new GameStore(mem);
+  store.openLevel(1);
+  let redraws = 0;
+  store.subscribe(() => redraws++);
+  let writes = mem.writes;
+  for (let i = 0; i < 44; i++) store.advanceTime(1000); // hint still locked: the countdown must tick
+  assert.equal(redraws, 44, 'the countdown updates once a second while the hint is locked');
+  assert.ok(mem.writes - writes <= 5, `${mem.writes - writes} writes in 44 s of thinking`);
+  store.advanceTime(1000);
+  assert.equal(new GameStore(mem).getSnapshot().session!.hintUnlocked, true, 'the unlock is saved at once, without waiting');
+
+  writes = mem.writes;
+  redraws = 0;
+  for (let i = 0; i < 60; i++) store.advanceTime(1000);
+  assert.equal(redraws, 0, 'once the hint is open nothing on screen depends on the clock');
+  assert.ok(mem.writes - writes <= 7, `${mem.writes - writes} writes in the next 60 s`);
+  assert.ok(mem.writes - writes >= 5, 'but the time is still saved every ten seconds or so');
+  // the exact time is written whenever it matters: page hidden, or the next move
+  store.flush();
+  assert.equal(new GameStore(mem).getSnapshot().session!.elapsedMs, 105000);
+  store.advanceTime(3500);
+  store.move(0, 1);
+  assert.equal(JSON.parse(mem.getItem(SAVE_KEY)!).sessions[1].elapsedMs, 108500);
+  assert.equal(store.getSnapshot().session!.elapsedMs, 108500, 'and the clear sheet reads the true total');
+});
+
 console.log('\nfinale, reset and replay');
 test('firstTime marks the first clear of a level and nothing after it', () => {
   const mem = new MemoryStorage();

@@ -125,6 +125,8 @@ export const SAVE_KEY = 'merge-atlas-save-v1';
  * those are all kept. Normal play has at most one per world; the cap only bounds debug saves.
  */
 export const MAX_FIRST_TIME_SESSIONS = WORLD_COUNT * 2;
+/** How often the running play clock is written to storage on its own (seconds). */
+export const CLOCK_SAVE_EVERY_SEC = 10;
 /** An unfinished replay of a cleared level is a convenience: the most recent few are kept. */
 export const MAX_REPLAY_SESSIONS = 6;
 
@@ -608,11 +610,19 @@ export class GameStore {
     const next = { ...s, elapsedMs, hintUnlocked: s.hintUnlocked || unlockNow };
     this.setSession(next);
     const sec = Math.floor(elapsedMs / 1000);
-    if (unlockNow || sec !== this.lastPersistSec) {
+    if (unlockNow) {
       this.lastPersistSec = sec;
-      this.emit();
+      this.emit(); // the unlock is saved at once
+    } else if (sec !== this.lastPersistSec) {
+      this.lastPersistSec = sec;
+      // The only thing on screen that follows the clock is the hint countdown, so a redraw is
+      // needed once a second while the hint is locked and not at all afterwards. The save is
+      // written every few seconds here; every move, and the page being hidden, write it exactly.
+      const save = sec % CLOCK_SAVE_EVERY_SEC === 0;
+      if (!s.hintUnlocked) this.emit(save);
+      else if (save) this.persist();
     }
-    // sub-second progress is kept in `data` only: no re-render, no storage write
+    // anything in between is kept in `data` only: no redraw, no storage write
     return unlockNow;
   }
 
