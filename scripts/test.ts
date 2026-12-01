@@ -3,8 +3,10 @@
  *
  *   npm test
  *
- * Covers the rules engine, symmetry handling, the hint timer, save / reload,
- * commit-once behaviour and adaptive ordering across a full simulated campaign.
+ * Covers the rules engine, symmetry handling, the hint timer and play clock,
+ * save / reload (including older and damaged saves), commit-once behaviour,
+ * independent world progression, teaching rules, the finale, and adaptive
+ * ordering across full simulated campaigns played in several world orders.
  */
 import assert from 'node:assert/strict';
 import {

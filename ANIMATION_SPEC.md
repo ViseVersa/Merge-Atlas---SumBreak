@@ -36,6 +36,7 @@ Every animation the game ships, with its timeline. Times are milliseconds from t
 - **Trigger** Home, Map, Game or Finale becomes the current screen. **Start** new screen at opacity 0, 10 px low.
 - **Timeline** 0–240 opacity 0→1 and translateY 10→0, ease-out. The previous screen is removed at 0 (no exit animation).
 - **State / commit** none. **Input** accepted from 0. **Cancel** navigating again replaces it. **RM** instant.
+- **Focus** at 0 keyboard focus moves to the new screen (never on first page load, and never while a dialog is open, which keeps its own focus): the board on a level, the next-level button on a world's page, the screen's heading elsewhere. The page title changes with it. No motion is involved; a heading focused this way shows no ring.
 
 ### 1.2 Theme change
 - **Trigger** the themed world changes (opening a level, opening a world from the atlas). **Timeline** 0–400 page background colour cross-fades; board colours switch at 0. **Input** unaffected. **RM** instant.
@@ -94,9 +95,12 @@ Every animation the game ships, with its timeline. Times are milliseconds from t
 - **State before / after** identical; nothing commits. **Input** accepted from 0: a tap during entry selects, and a merge during entry runs the normal timeline (tile entry is on the inner face, the flight is on the tile, so they compose).
 - **Cancel** leaving the screen. **RM** board appears complete at 0.
 
-### 2.2 Restart
-- **Trigger** Restart button, R key, Restart in the dead-end panel, Replay in the clear sheet.
-- **Timeline** 0 flush (see ground rules) · 0 board resets to the starting state, undo stack cleared, moves set to 0, restart count +1, earned time and hint unlock kept · 0 onward: 2.1 replays in full on a fresh board element. Sound: three falling notes.
+### 2.2 Restart and Replay
+- **Trigger** Restart button, R key, Restart in the dead-end panel; Replay in the clear sheet.
+- **Timeline** 0 flush (see ground rules) · 0 board resets to the starting state, undo stack cleared, moves set to 0 · 0 onward: 2.1 replays in full on a fresh board element. Sound: three falling notes.
+- **Restart of a board in play** restart count +1; earned time and the hint unlock are kept.
+- **Replay of a cleared board** is a brand-new attempt at the same puzzle: time 0, the hint locked again with a threshold worked out at that moment, restart and hint counts 0. The level keeps its best record, and a level or world that the clear had just opened is still announced on the atlas afterwards (7.4, 7.5).
+- **During the win delay** pressing Restart before the clear sheet has opened (7.2) cancels that sheet; it never opens over the new attempt.
 - **Commit** the reset is applied at 0. **Input** accepted from 0. **RM** instant reset.
 
 ---
@@ -282,9 +286,10 @@ All of these start at the commit (t = 120 of 4.1) unless they are previews. None
 - **Input** accepted from 0. Undo with an empty stack does nothing. Repeated presses step back one move each. **RM** board restored instantly with a brightness flash on the two tiles.
 
 ### 6.7 Dead end
-- **Trigger** (a) a merge leaves no legal move on an unfinished board, or (b) Hint is pressed, locked or not, on a board the solver proves cannot be finished.
+- **Trigger** (a) a merge leaves no legal move on an unfinished board; (b) on a guided board (6.4), a merge leaves the board unable to be cleared, even if other merges remain; (c) Hint is pressed, locked or not, on a board the solver proves cannot be finished; (d) a board that is already stuck is opened, resumed or reloaded.
 - **Timeline** 0–360 the board shakes horizontally (−6, +5, −3 px) · 0 tiles desaturate to 35% and stay that way · 0–260 a panel rises 12 px into place under the board: "No way to finish from here." plus a one-line reason, with Undo and Restart buttons · 0 two low notes, 20-60-20 ms haptic.
 - **State** none; the board still accepts moves if any exist. **Cancel** Undo or Restart removes the panel and restores colour.
+- **Quiet cases** for (d) the panel and the desaturation are simply present when the board appears: no shake, no sound. Stepping back with Undo from one lost position to another keeps the panel in place and updates its reason without repeating the shake or the sound.
 - **RM** no shake; desaturation, an outline on the board, and the panel appear instantly.
 
 ---
@@ -310,12 +315,12 @@ All of these start at the commit (t = 120 of 4.1) unless they are previews. None
 ### 7.4 Map unlock (inside a world)
 - **Trigger** a world's page is shown after a first-time clear opened the next level of that world. A clear never opens anything in another world, and a world's last level opens nothing (see 7.5).
 - **Timeline** 0 the grid scrolls to that level · 250–1150 its node pops 0.5→1.22→1 from grey to colour while a ring expands 18 px and fades · 0 two-note chime · after 1400 the node keeps the standing "current" look: an accent border breathing on a 1.6 s loop.
-- **Input** never blocked; the node and the sticky next-level button are tappable at 0. **Cancel** opening any level drops the pending animation. **RM** the node appears in its final state.
+- **Input** never blocked; the node and the sticky next-level button are tappable at 0. **Cancel** the cue is used up once: opening a level, or leaving this page for any other atlas view, drops it, so it cannot replay on a later visit. **RM** the node appears in its final state.
 
 ### 7.5 World complete (atlas stamp)
 - **Trigger** the world picker is shown after the first-time clear of a world's last level ("Choose another world" on that clear sheet).
 - **Timeline** cards enter as 1.8 · 300–1020 a round tick stamp drops onto that world's card: scale 2.6→0.9→1, rotation −30°→−8°, opacity 0→1, overshoot curve · 300–1200 an accent ring expands 16 px from the card and fades · 0 two-note chime · the trigger flag clears at 1800. The stamp itself stays for good.
-- **State** none; the world was recorded complete at the commit. **Input** never blocked. **RM** the stamp is simply present.
+- **State** none; the world was recorded complete at the commit. **Input** never blocked. **Cancel** the cue is used up once: tapping a world card, or leaving the picker, drops it, so the stamp does not drop a second time. **RM** the stamp is simply present.
 
 ### 7.6 Campaign finale
 - **Trigger** "See the finale" on the clear sheet of the clear that completes all 1,000 levels. The worlds are independent, so that can be any level; clearing Level 1,000 before the rest is a milestone (7.3), not the finale. Once the atlas is complete, "Watch the finale" on the world picker replays it.

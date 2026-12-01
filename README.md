@@ -27,7 +27,8 @@ $env:Path = "$PWD\.tools\node;$env:Path"
 | `npm run build` | Type-check and build to `dist/` |
 | `npm run preview` | Serve the production build |
 | `npm run validate` | **Campaign validation**: re-checks all 1,000 levels |
-| `npm test` | Logic tests: engine, hint timer, save/reload, adaptive order |
+| `npm test` | Logic tests: engine, hint timer, save/reload and older saves, world progression, teaching rules, adaptive order |
+| `npm run typecheck` | Type-check only |
 | `npm run generate` | Rebuild the campaign manifest from its seed (deterministic) |
 | `npm run check` | Type-check + tests + validation |
 | `npm run deploy` | Build and publish to GitHub Pages |
@@ -53,7 +54,7 @@ To publish a new version after changing the game, run `npm run deploy`. It rebui
 - **The rule.** The first level of every world (1, 101, 201 … 901) is open on a fresh save. Level N+1 opens when level N of the same world is cleared. That is all of it. It lives in [`src/game/progress.ts`](src/game/progress.ts) and is derived from the map of cleared levels, so there is no separate unlock counter that could drift.
 - **Continue** on the title screen goes to the next uncleared level of the world you played last. A fresh save gets **Start** (Paper Garden, Level 1, the tutorial) next to **Choose a world**.
 - **Unfinished boards** are kept per level. A board on a level you have not cleared yet is never dropped, so you can have one on the go in every world. Unfinished replays of cleared levels are kept too, the six most recent.
-- **Teaching travels with the player.** The first board anyone plays, in any world, is guided move by move and opens with a short how-to. Each world's first three levels teach its rule alone, behind a rule card. Because worlds can be played in any order, a rule can turn up before its home world has been visited (goal rings and coral appear in worlds 3 to 9, and Atlas Summit mixes everything). The first time that happens a one-time "new rule" card explains it, and the legend under every board names each rule in play.
+- **Teaching travels with the player.** The first board anyone plays, in any world, is guided move by move; outside the tutorial it also opens with a short how-to, and it says so at once if a merge loses the board. The first three levels of worlds 2 to 9 teach that world's rule alone, behind a rule card (Paper Garden's three are the tutorial; Atlas Summit's pair two rules each). Because worlds can be played in any order, a rule can turn up before its home world has been visited: goal rings appear in worlds 2 to 9, coral in worlds 3 to 9, and Atlas Summit mixes everything. The first time that happens a one-time "new rule" card explains it, and the legend under every board names each rule in play. These rules live in [`src/game/teaching.ts`](src/game/teaching.ts).
 - **Difficulty rating.** Each world card shows 1 to 5, read from the mean difficulty score of that world's 100 boards: Paper Garden 1 · Glass Reef, Clockwork Foundry 2 · Cloud Circuit, Frost Archive 3 · Lantern District, Magnetic Caves, Ember Vault, Midnight Observatory 4 · Atlas Summit 5.
 - **The finale** belongs to the whole atlas. It is offered by the clear that completes all 1,000 levels, whichever level that is. Clearing Level 1,000 earlier is a milestone ("Summit reached").
 - **Older saves**, from the build where levels unlocked in one chain of 1,000, load unchanged: everything that was open stays open, and the first level of every other world opens as well.
@@ -79,7 +80,7 @@ A grid edge carries at most one of gear, magnet or ember. Winning always require
 
 **Why Ember Vault differs from the brief.** The brief says "certain edges can be crossed only once". In this game a cell that a tile leaves stays empty forever, so no edge can ever be crossed twice and a per-edge limit would never change anything. Sharing one spark between seams of a colour keeps the idea (a crossing is spent, the used seam glows and goes dark) and makes it a real decision. The validator rejects any ember colour with a single seam for this reason.
 
-Each mechanic is introduced alone in the first three levels of its world (fixed slots, checked by the validator), and worlds 3 to 9 use only their own rule plus goal rings and coral or shaped boards. Those two are therefore the only rules a player can meet outside their home world before Atlas Summit, and the new-rule card covers both.
+Each mechanic is introduced alone in the first three levels of its world (fixed slots, checked by the validator). Beyond its own rule, a world before Atlas Summit may use only goal rings (worlds 2 to 9) and coral or shaped boards (worlds 3 to 9). Those two are therefore the only rules a player can meet outside their home world before the Summit, and the new-rule card covers both.
 
 ## Campaign generation and verification
 
@@ -104,7 +105,15 @@ Inside each group of ten levels the same verified puzzles can be dealt in a diff
 
 ## Hint timing
 
-[`src/game/hintTimer.ts`](src/game/hintTimer.ts): 45 seconds until the player has ten first-time clears; after that, the average active solve time of the last ten first-time clears, rounded and clamped to 30–60 seconds. The threshold is fixed when a puzzle opens. The clock counts only while the board is open, visible and not covered by a menu or dialog; it is saved every second and on backgrounding. Undo and restart keep the time. Once unlocked, hints are unlimited for that puzzle and never affect progress.
+[`src/game/hintTimer.ts`](src/game/hintTimer.ts): 45 seconds until the player has ten first-time clears; after that, the average active solve time of the last ten first-time clears, rounded and clamped to 30–60 seconds. The threshold is fixed when a puzzle opens. The clock counts only while the board is open, visible and not covered by a menu or dialog. The running time is written to storage every ten seconds, on every move, the moment the hint unlocks, and whenever the page is hidden. Undo and restart keep the time. Once unlocked, hints are unlimited for that puzzle and never affect progress.
+
+## Accessibility
+
+- Fully playable from the keyboard (see How to play). Focus follows the screen: it lands on the board when a level opens, on the next-level button on a world's page, and otherwise on the screen's heading.
+- Moves, refused moves and their reasons, hints, lanterns, stars and dead ends are announced through a live region. Tiles, cells, world cards and level nodes have full text names.
+- Text meets 4.5:1 contrast in all ten palettes; the values were computed from the palettes rather than judged by eye.
+- Reduced motion (Settings, or the system preference) removes movement and keeps a static cue for every event.
+- Not yet tested with a real screen reader or on a physical phone.
 
 ## Layout
 
@@ -113,6 +122,6 @@ src/engine/      rules, solver, exhaustive analysis, symmetry (no rendering)
 src/campaign/    manifest, level kinds, world themes
 src/game/        store (saves, sessions, commits), progression rules, adaptive order, hint timer and text, audio
 src/ui/          React screens, board, dialogs, icons
-scripts/         generate.ts, validate.ts, test.ts
+scripts/         generate.ts, validate.ts, test.ts, deploy.mjs
 ANIMATION_SPEC.md  every shipped animation, with timelines
 ```
