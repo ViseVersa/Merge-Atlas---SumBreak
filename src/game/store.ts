@@ -203,7 +203,7 @@ export class GameStore {
   private data: SaveData;
   private snap: Snapshot;
   private listeners = new Set<() => void>();
-  private rulesCache: { level: number; def: LevelDef; rules: Rules } | null = null;
+  private rulesCache: { def: LevelDef; rules: Rules } | null = null;
   private lastPersistSec = -1;
   private justUnlocked: number | null = null;
   private justFinishedWorld: number | null = null;
@@ -290,7 +290,7 @@ export class GameStore {
     let rules: Rules | null = null;
     if (session) {
       if (!this.rulesCache || this.rulesCache.def !== session.def) {
-        this.rulesCache = { level: session.level, def: session.def, rules: compile(session.def) };
+        this.rulesCache = { def: session.def, rules: compile(session.def) };
       }
       rules = this.rulesCache.rules;
     }
@@ -457,7 +457,11 @@ export class GameStore {
     return isLevelOpen(this.data.completed, level, { allOpen: !!this.data.allOpen, floor: this.data.unlocked });
   }
 
-  /** Where "Continue" leads, or null when there is nothing in progress. */
+  /**
+   * Where "Continue" leads, or null when there is nothing in progress. The
+   * screens call continueTarget() from progress.ts directly; this is the same
+   * rule on the store, for tests and scripts.
+   */
   continueLevel(): number | null {
     return continueTarget(this.data.completed, this.data.last);
   }

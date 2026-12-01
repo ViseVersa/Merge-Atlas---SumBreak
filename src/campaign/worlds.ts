@@ -371,5 +371,3 @@ export function tileColor(world: number, rank: number): TileColor {
 export function valueRank(value: number, base: number): number {
   return Math.max(0, Math.round(Math.log2(value / base)));
 }
-
-export const worldName = (w: number) => WORLDS[w].name;

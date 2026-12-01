@@ -417,5 +417,3 @@ export function replay(rules: Rules, start: GameState, moves: Move[]): GameState
   }
   return s;
 }
-
-export const cellXY = (def: LevelDef, c: number): [number, number] => [c % def.w, (c / def.w) | 0];
