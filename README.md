@@ -6,7 +6,7 @@ React + TypeScript + Vite. No backend; progress is saved in `localStorage`.
 
 ## Run it
 
-Node.js 20 or newer is required. From the project folder:
+Node.js 20.19+ or 22.12+ is required (the minimum for Vite 8). From the project folder:
 
 ```powershell
 npm install
