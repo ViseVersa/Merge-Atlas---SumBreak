@@ -117,6 +117,12 @@ export function GameScreen({ snap, reduced, menuOpen, openSettings }: Props) {
   const [hintPulse, setHintPulse] = useState(false);
   const [lockNudge, setLockNudge] = useState(0);
   const [live, setLive] = useState('');
+  const liveFlip = useRef(false);
+  /** Speaks a message. A live region stays silent if its text does not change, so repeats get an invisible nudge. */
+  const announce = useCallback((text: string) => {
+    liveFlip.current = !liveFlip.current;
+    setLive(liveFlip.current ? text : `${text}\u00a0`);
+  }, []);
   // What this board has to introduce: the world itself on a first visit, plus any rule the player has
   // not met in whichever worlds they have played. Captured once, so marking them seen cannot change the card mid-read.
   const [intro] = useState(() => introFor(snap.data, board));
@@ -235,7 +241,7 @@ export function GameScreen({ snap, reduced, menuOpen, openSettings }: Props) {
         .filter(Boolean)
         .join(' ');
       const n = tileCount(store.getSnapshot().session!.state);
-      setLive(ev.win ? `Merged into ${ev.value}. Level clear.` : `Merged into ${ev.value}. ${n} tiles left. ${extra}`);
+      announce(ev.win ? `Merged into ${ev.value}. Level clear.` : `Merged into ${ev.value}. ${n} tiles left. ${extra}`);
       if (ev.win) {
         // the clear that finishes all 1,000 boards is a milestone wherever it happens
         const completesAtlas = session.firstTime && isAtlasComplete(store.getSnapshot().data.completed);
@@ -264,7 +270,7 @@ export function GameScreen({ snap, reduced, menuOpen, openSettings }: Props) {
     setUndoFx({ cells, seq: ++seq.current });
     audio.play('undo');
     buzz(8);
-    setLive('Move undone.');
+    announce('Move undone.');
   }, []);
 
   const doRestart = useCallback(() => {
@@ -278,7 +284,7 @@ export function GameScreen({ snap, reduced, menuOpen, openSettings }: Props) {
     setMsg(null);
     setEntrySeq((n) => n + 1);
     audio.play('restart');
-    setLive('Board restarted.');
+    announce('Board restarted.');
   }, []);
 
   const doHint = useCallback(() => {
@@ -288,6 +294,7 @@ export function GameScreen({ snap, reduced, menuOpen, openSettings }: Props) {
     if (r.kind === 'locked') {
       setLockNudge((n) => n + 1);
       say(`Hint unlocks after ${r.remainingSec}s more play.`, 'info');
+      announce(`Hint unlocks after ${r.remainingSec} seconds more play.`);
     } else if (r.kind === 'dead') {
       setDead(r.reason);
       setDeadSeq((n) => n + 1);
@@ -298,9 +305,9 @@ export function GameScreen({ snap, reduced, menuOpen, openSettings }: Props) {
       setHintSeq((n) => n + 1);
       say(r.reason, 'hint', true);
       audio.play('hint');
-      setLive(`Hint: ${r.reason}`);
+      announce(`Hint: ${r.reason}`);
     }
-  }, [say]);
+  }, [say, announce]);
 
   const toMap = useCallback(() => {
     boardRef.current?.flush();
@@ -320,9 +327,12 @@ export function GameScreen({ snap, reduced, menuOpen, openSettings }: Props) {
       audio.play('invalid');
       buzz([10, 40, 10]);
       const t = INVALID_TEXT[reason];
-      if (t) say(t, 'bad');
+      if (t) {
+        say(t, 'bad');
+        announce(t); // the reason is shown; say it too
+      }
     },
-    [say],
+    [say, announce],
   );
 
   useEffect(() => {
@@ -358,7 +368,7 @@ export function GameScreen({ snap, reduced, menuOpen, openSettings }: Props) {
     session.kind === 'finale' ? 'Finale' : session.kind === 'milestone' ? 'Milestone' : session.kind === 'tutorial' ? 'Tutorial' : session.kind === 'intro' ? 'New rule' : '';
 
   return (
-    <div className="screen game">
+    <main className="screen game">
       <header className="game-head">
         <button className="icon-btn" onClick={toMap} aria-label="Back to the atlas map">
           <IcoBack />
@@ -368,7 +378,7 @@ export function GameScreen({ snap, reduced, menuOpen, openSettings }: Props) {
             <WorldEmblem world={world} />
             {theme.name}
           </span>
-          <h1>
+          <h1 tabIndex={-1}>
             Level {level}
             {kindLabel && <em className="kind-tag">{kindLabel}</em>}
           </h1>
@@ -378,7 +388,7 @@ export function GameScreen({ snap, reduced, menuOpen, openSettings }: Props) {
         </button>
       </header>
 
-      <div className="objectives" aria-label="Objectives">
+      <div className="objectives" role="group" aria-label="Objectives">
         <span className="chip" key={`left-${left}`}>
           <b className="tick">{left}</b>
           <span>{left === 1 ? 'tile' : 'tiles'} → 1</span>
@@ -393,7 +403,7 @@ export function GameScreen({ snap, reduced, menuOpen, openSettings }: Props) {
           </span>
         )}
         {def.relays.length > 0 && (
-          <span className="chip" aria-label={`Lanterns lit: ${def.relays.filter((_, i) => session.state.lit & (1 << i)).length} of ${def.relays.length}`}>
+          <span className="chip" role="img" aria-label={`Lanterns lit: ${def.relays.filter((_, i) => session.state.lit & (1 << i)).length} of ${def.relays.length}`}>
             {def.relays.map((_, i) => (
               <i key={i} data-objective={`relay-${i}`} className={`pip pip-lantern ${session.state.lit & (1 << i) ? 'on' : ''}`}>
                 <MarkLantern />
@@ -402,7 +412,7 @@ export function GameScreen({ snap, reduced, menuOpen, openSettings }: Props) {
           </span>
         )}
         {def.stars.length > 0 && (
-          <span className="chip" aria-label={`Stars claimed: ${session.state.star} of ${def.stars.length}`}>
+          <span className="chip" role="img" aria-label={`Stars claimed: ${session.state.star} of ${def.stars.length}`}>
             {def.stars.map((_, i) => (
               <i key={i} data-objective={`star-${i}`} className={`pip pip-star ${i < session.state.star ? 'on' : ''} ${i === session.state.star ? 'next' : ''}`}>
                 <MarkStar />
@@ -438,7 +448,7 @@ export function GameScreen({ snap, reduced, menuOpen, openSettings }: Props) {
           peek={peek}
           commit={commit}
           onInvalid={onInvalid}
-          announce={setLive}
+          announce={announce}
         />
         {banner && (
           <div className="world-banner" aria-hidden="true">
@@ -597,7 +607,7 @@ export function GameScreen({ snap, reduced, menuOpen, openSettings }: Props) {
           </div>
         </Dialog>
       )}
-    </div>
+    </main>
   );
 }
 

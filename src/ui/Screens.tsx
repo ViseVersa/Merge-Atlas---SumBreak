@@ -46,7 +46,7 @@ export function Home({ snap, openSettings }: { snap: Snapshot; openSettings: () 
   // Nothing cleared and nothing opened: offer the gentlest way in, next to the free choice.
   const fresh = target === null && total === 0;
   return (
-    <div className="screen home">
+    <main className="screen home">
       <div className="home-top">
         <button className="icon-btn" onClick={openSettings} aria-label="Settings">
           <IcoCog />
@@ -54,7 +54,7 @@ export function Home({ snap, openSettings }: { snap: Snapshot; openSettings: () 
       </div>
       <div className="home-mark">
         <Logo />
-        <h1>Merge Atlas</h1>
+        <h1 tabIndex={-1}>Merge Atlas</h1>
         <p>One thousand merging puzzles across ten worlds. Every world is open. No timers, no lives.</p>
       </div>
       <div className="home-actions">
@@ -83,7 +83,7 @@ export function Home({ snap, openSettings }: { snap: Snapshot; openSettings: () 
           <IcoMap /> {allDone ? 'Open the atlas' : 'Choose a world'}
         </button>
       </div>
-      <div className="home-progress" aria-label={`${total} of ${LEVEL_COUNT} levels cleared`}>
+      <div className="home-progress">
         <div className="bar">
           <span style={{ width: `${(total / LEVEL_COUNT) * 100}%` }} />
         </div>
@@ -91,7 +91,7 @@ export function Home({ snap, openSettings }: { snap: Snapshot; openSettings: () 
           {total} / {LEVEL_COUNT} cleared
         </span>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -128,13 +128,13 @@ function WorldPicker({ snap, openSettings }: { snap: Snapshot; openSettings: () 
   }, [finished]);
 
   return (
-    <div className="screen map atlas">
+    <main className="screen map atlas">
       <header className="map-head">
         <button className="icon-btn" onClick={tap(() => store.goto('home'))} aria-label="Back to title">
           <IcoBack />
         </button>
         <div className="map-title">
-          <h1>The Atlas</h1>
+          <h1 tabIndex={-1}>The Atlas</h1>
           <span>
             {total} / {LEVEL_COUNT} cleared
           </span>
@@ -207,7 +207,7 @@ function WorldPicker({ snap, openSettings }: { snap: Snapshot; openSettings: () 
           Watch the finale <IcoNext />
         </button>
       )}
-    </div>
+    </main>
   );
 }
 
@@ -224,9 +224,16 @@ function WorldPage({ snap, openSettings }: { snap: Snapshot; openSettings: () =>
   const inPlay = frontier !== null && !!snap.data.sessions[frontier] && !snap.data.sessions[frontier].cleared;
 
   useEffect(() => {
-    // bring the next level into view, then let the unlock animation play once
+    // Bring the next level into view, but only if it is out of sight: a first visit should open
+    // on the world's rule, not scrolled past it. Then let the unlock animation play once.
     const target = gridRef.current?.querySelector<HTMLElement>('.node.current');
-    target?.scrollIntoView({ block: 'center', behavior: 'auto' });
+    const panel = gridRef.current?.closest<HTMLElement>('.world-panel');
+    if (target && panel) {
+      const p = panel.getBoundingClientRect();
+      const t = target.getBoundingClientRect();
+      const bar = panel.querySelector<HTMLElement>('.world-cta')?.getBoundingClientRect().height ?? 0;
+      if (t.top < p.top + bar || t.bottom > p.bottom) target.scrollIntoView({ block: 'center', behavior: 'auto' });
+    }
     if (just !== null) {
       audio.play('unlock');
       const t = window.setTimeout(() => store.clearJustUnlocked(), 1400);
@@ -235,13 +242,13 @@ function WorldPage({ snap, openSettings }: { snap: Snapshot; openSettings: () =>
   }, [world, just]);
 
   return (
-    <div className="screen map">
+    <main className="screen map">
       <header className="map-head">
         <button className="icon-btn" onClick={tap(() => store.showWorlds())} aria-label="All worlds">
           <IcoBack />
         </button>
         <div className="map-title">
-          <h1>{theme.name}</h1>
+          <h1 tabIndex={-1}>{theme.name}</h1>
           <span>
             World {world + 1} of {WORLD_COUNT} · {cleared} / {LEVELS_PER_WORLD} cleared
           </span>
@@ -261,8 +268,12 @@ function WorldPage({ snap, openSettings }: { snap: Snapshot; openSettings: () =>
               Levels {firstLevelOf(world)}–{lastLevelOf(world)}
             </p>
             <p className="world-tagline">{theme.tagline}</p>
-            <p className="world-diff" aria-label={`Difficulty ${diff} of 5, ${DIFFICULTY_WORDS[diff - 1]}`}>
-              <Pips n={diff} /> {DIFFICULTY_WORDS[diff - 1]}
+            <p className="world-diff">
+              <Pips n={diff} />
+              <span>
+                <span className="sr-only">Difficulty {diff} of 5: </span>
+                {DIFFICULTY_WORDS[diff - 1]}
+              </span>
             </p>
           </div>
         </div>
@@ -357,7 +368,7 @@ function WorldPage({ snap, openSettings }: { snap: Snapshot; openSettings: () =>
           )}
         </nav>
       </section>
-    </div>
+    </main>
   );
 }
 
@@ -376,7 +387,7 @@ export function Finale({ snap }: { snap: Snapshot }) {
     return { x: 50 + Math.cos(a) * R, y: 50 + Math.sin(a) * R };
   });
   return (
-    <div className="screen finale">
+    <main className="screen finale">
       <div className="finale-ring" aria-hidden="true">
         <svg viewBox="0 0 100 100" className="finale-lines">
           {pts.map((p, i) => {
@@ -405,7 +416,7 @@ export function Finale({ snap }: { snap: Snapshot }) {
           <Logo />
         </span>
       </div>
-      <h1>The atlas is complete</h1>
+      <h1 tabIndex={-1}>The atlas is complete</h1>
       <p>
         Ten worlds, {total} boards cleared, {pars} of them at par. Every page is yours to revisit.
       </p>
@@ -414,7 +425,7 @@ export function Finale({ snap }: { snap: Snapshot }) {
           <IcoMap /> Back to the atlas
         </button>
       </div>
-    </div>
+    </main>
   );
 }
 

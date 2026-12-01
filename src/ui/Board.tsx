@@ -723,6 +723,7 @@ export const Board = forwardRef<BoardHandle, BoardProps>(function Board(props, r
       ref={boardRef}
       style={{ '--w': w, '--h': h } as CSSProperties}
       tabIndex={0}
+      data-autofocus
       role="group"
       aria-label={`Puzzle board, ${h} rows by ${w} columns. Arrow keys move, Enter selects or merges, Shift plus arrow merges in that direction.`}
       onKeyDown={onKeyDown}

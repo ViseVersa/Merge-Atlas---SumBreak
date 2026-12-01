@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { worldOf } from './campaign/types';
 import { WORLDS } from './campaign/worlds';
 import { audio, setHaptics } from './game/audio';
@@ -52,6 +52,30 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.rm = reduced ? '1' : '0';
   }, [reduced]);
+
+  // Focus and the page title follow the screen. Activating a control that then unmounts would
+  // otherwise drop focus on <body>: a screen reader says nothing and Tab restarts from the top.
+  const view = `${screen}:${data.mapView}:${data.mapWorld}:${session?.level ?? ''}`;
+  const lastView = useRef<string | null>(null);
+  useEffect(() => {
+    document.title =
+      screen === 'game' && session
+        ? `Level ${session.level} · ${theme.name} · Merge Atlas`
+        : screen === 'map'
+          ? `${data.mapView === 'levels' ? theme.name : 'The Atlas'} · Merge Atlas`
+          : screen === 'finale'
+            ? 'Atlas complete · Merge Atlas'
+            : 'Merge Atlas';
+    const first = lastView.current === null;
+    const same = lastView.current === view;
+    lastView.current = view;
+    if (first || same) return; // never grab focus on page load
+    if (document.querySelector('[role="dialog"]')) return; // an open dialog looks after its own focus
+    const page = document.querySelector<HTMLElement>('.screen');
+    const target = page?.querySelector<HTMLElement>('[data-autofocus]') ?? page?.querySelector<HTMLElement>('h1');
+    target?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view]);
 
   useEffect(() => {
     audio.muted = data.settings.mute;
