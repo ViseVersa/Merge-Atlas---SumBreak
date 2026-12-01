@@ -1034,6 +1034,44 @@ test('playing the worlds backwards works, and only the last clear completes the 
   for (let w = 0; w < 10; w++) assert.equal(worldFrontier(store.getSnapshot().data.completed, w), null);
 });
 
+console.log('\nsave hardening');
+const sampleCompletion = { moves: 3, par: true, timeMs: 4000 };
+
+test('one damaged board in a save costs only that board, never the cleared levels', () => {
+  const mem = new MemoryStorage();
+  const seed = new GameStore(mem);
+  clearRun(seed, 1, 5);
+  seed.openLevel(6);
+  seed.flush();
+  const save = JSON.parse(mem.getItem(SAVE_KEY)!);
+  const good = save.sessions[6];
+  save.sessions[101] = { ...good, level: 101, def: { w: 2, h: 2 } }; // no cells at all
+  save.sessions[201] = { ...good, level: 201, def: { ...good.def, cells: 'oops' } }; // cells is not a list
+  save.sessions[301] = { ...good, level: 301, def: { ...good.def, portals: undefined } }; // a rule list is missing
+  save.sessions[401] = { ...good, level: 401, state: null };
+  save.sessions[501] = 'not an object';
+  save.sessions[7] = { ...good, level: 999 }; // filed under the wrong level
+  mem.setItem(SAVE_KEY, JSON.stringify(save));
+
+  const store = new GameStore(mem);
+  const d = store.getSnapshot().data;
+  assert.equal(Object.keys(d.completed).length, 5, 'cleared levels survive');
+  const kept = Object.keys(d.sessions).map(Number);
+  assert.ok(kept.includes(6), 'the sound board is kept');
+  for (const lv of [7, 101, 201, 301, 401, 501]) assert.ok(!kept.includes(lv), `damaged board ${lv} is dropped`);
+  assert.equal(store.getSnapshot().session!.level, 6);
+  assert.equal(store.isUnlocked(6), true);
+  for (const lv of [101, 201, 301, 401, 501]) assert.equal(store.openLevel(lv), true, `level ${lv} opens on a fresh board`);
+});
+
+test('an unknown screen name in a save falls back to the title screen', () => {
+  const mem = new MemoryStorage();
+  mem.setItem(SAVE_KEY, JSON.stringify({ v: 1, completed: { 1: sampleCompletion }, sessions: {}, screen: 'shop' }));
+  const store = new GameStore(mem);
+  assert.equal(store.getSnapshot().data.screen, 'home');
+  assert.equal(Object.keys(store.getSnapshot().data.completed).length, 1);
+});
+
 console.log('\ncampaign data');
 test('manifest is versioned and complete', () => {
   assert.equal(manifest.version, 1);

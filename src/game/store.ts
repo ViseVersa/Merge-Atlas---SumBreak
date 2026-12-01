@@ -152,12 +152,28 @@ function freshSave(): SaveData {
   };
 }
 
-function validSession(s: Session | undefined): s is Session {
-  if (!s || !s.def || !s.state || !Array.isArray(s.state.vals)) return false;
-  if (s.def.cells.length !== s.def.w * s.def.h) return false;
-  if (s.state.vals.length !== s.def.cells.length) return false;
-  if (!Array.isArray(s.undo) || !Array.isArray(s.state.frozen)) return false;
-  return Number.isFinite(s.elapsedMs) && Number.isFinite(s.hintThresholdSec);
+const SCREENS: Screen[] = ['home', 'map', 'game', 'finale'];
+const DEF_LISTS = ['oneWay', 'portals', 'frozen', 'relays', 'valueEdges', 'onceEdges', 'stars'] as const;
+
+/**
+ * A stored board is only resumed if it is complete enough to compile and
+ * render. Anything else is dropped on its own: one damaged board must never
+ * take the cleared levels with it.
+ */
+function validSession(s: unknown, level: number): s is Session {
+  try {
+    const x = s as Session;
+    if (!x || typeof x !== 'object' || x.level !== level) return false;
+    const d = x.def;
+    const st = x.state;
+    if (!d || !st || !Array.isArray(d.cells) || !Array.isArray(st.vals) || !Array.isArray(st.frozen)) return false;
+    if (!Number.isInteger(d.w) || !Number.isInteger(d.h) || d.cells.length !== d.w * d.h) return false;
+    if (st.vals.length !== d.cells.length || !Array.isArray(x.undo)) return false;
+    if (!DEF_LISTS.every((k) => Array.isArray(d[k]))) return false;
+    return Number.isFinite(x.elapsedMs) && Number.isFinite(x.hintThresholdSec);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -222,7 +238,9 @@ export class GameStore {
       if (!Number.isFinite(out.firstClears)) out.firstClears = 0;
       if (!Array.isArray(out.seenWorlds)) out.seenWorlds = [];
       out.sessions = {};
-      for (const [k, s] of Object.entries(d.sessions ?? {})) if (validSession(s)) out.sessions[Number(k)] = s;
+      const stored = d.sessions && typeof d.sessions === 'object' ? d.sessions : {};
+      for (const [k, s] of Object.entries(stored)) if (validSession(s, Number(k))) out.sessions[Number(k)] = s;
+      if (!SCREENS.includes(out.screen)) out.screen = 'home';
       if (out.active !== null && !out.sessions[out.active]) {
         out.active = null;
         if (out.screen === 'game') out.screen = 'map';
