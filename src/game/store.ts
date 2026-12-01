@@ -328,8 +328,21 @@ export class GameStore {
     this.emit();
   }
 
+  /**
+   * The two flags are one-shot cues for the atlas: the world page plays the
+   * unlock animation, the picker plays the world-complete stamp. Whichever
+   * atlas view is on screen has had its turn, so its flag is used up as soon
+   * as the player moves on. That way neither can replay on a later visit.
+   */
+  private consumeShownCue() {
+    if (this.data.screen !== 'map') return;
+    if (this.data.mapView === 'levels') this.justUnlocked = null;
+    else this.justFinishedWorld = null;
+  }
+
   /** Atlas, as the grid of all ten worlds. */
   showWorlds() {
+    this.consumeShownCue();
     this.pruneSessions();
     this.data.screen = 'map';
     this.data.mapView = 'worlds';
@@ -338,6 +351,7 @@ export class GameStore {
 
   /** Atlas, opened on one world's levels. */
   showWorld(world: number) {
+    this.consumeShownCue();
     this.pruneSessions();
     this.data.screen = 'map';
     this.data.mapView = 'levels';
@@ -446,10 +460,14 @@ export class GameStore {
     return continueTarget(this.data.completed, this.data.last);
   }
 
-  /** Opens (or resumes) a level. Binds its puzzle on first open. */
-  openLevel(level: number): boolean {
+  /**
+   * Opens (or resumes) a level. Binds its puzzle on first open.
+   * `keepCues` is for replaying the board that was just cleared: the level or
+   * world that clear opened has still not been shown on the atlas.
+   */
+  openLevel(level: number, keepCues = false): boolean {
     if (!this.isUnlocked(level)) return false;
-    this.clearTransients();
+    if (!keepCues) this.clearTransients();
     const seq = this.data.clock + 1;
     this.data.clock = seq;
     this.data.last = level;
@@ -571,7 +589,7 @@ export class GameStore {
       const sessions = { ...this.data.sessions };
       delete sessions[s.level];
       this.data.sessions = sessions;
-      return this.openLevel(s.level);
+      return this.openLevel(s.level, true);
     }
     this.setSession({ ...s, state: initialState(s.def), undo: [], moves: 0, restarts: s.restarts + 1 });
     this.emit();

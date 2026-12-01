@@ -1072,6 +1072,48 @@ test('an unknown screen name in a save falls back to the title screen', () => {
   assert.equal(Object.keys(store.getSnapshot().data.completed).length, 1);
 });
 
+console.log('\natlas animations play once');
+test('the unlock and world-complete flags are used up by the screen that shows them', () => {
+  const store = new GameStore(new MemoryStorage());
+  store.openLevel(601);
+  clearWith(store, 3);
+  store.showWorld(6); // the world page plays the unlock animation for 602
+  assert.equal(store.getSnapshot().justUnlocked, 602);
+  store.showWorlds(); // left that page before its own timer cleared the flag
+  assert.equal(store.getSnapshot().justUnlocked, null, 'it must not replay on a later visit');
+  store.showWorld(6);
+  assert.equal(store.getSnapshot().justUnlocked, null);
+
+  clearRun(store, 602, 700);
+  assert.equal(store.getSnapshot().justFinishedWorld, 6);
+  store.showWorlds(); // the picker plays the stamp
+  assert.equal(store.getSnapshot().justFinishedWorld, 6);
+  store.showWorld(2); // tapped another world straight away
+  assert.equal(store.getSnapshot().justFinishedWorld, null);
+  store.showWorlds();
+  assert.equal(store.getSnapshot().justFinishedWorld, null, 'the stamp does not drop a second time');
+});
+
+test('pressing Replay straight after a clear does not lose the pending animation', () => {
+  const store = new GameStore(new MemoryStorage());
+  store.openLevel(301);
+  clearWith(store, 3);
+  assert.equal(store.getSnapshot().justUnlocked, 302);
+  assert.equal(store.restart(), true); // "Replay" on the clear sheet
+  assert.equal(store.getSnapshot().session!.cleared, false);
+  assert.equal(store.getSnapshot().justUnlocked, 302, 'the level it opened is still announced');
+  store.showWorld(3);
+  assert.equal(store.getSnapshot().justUnlocked, 302);
+  store.openLevel(302); // moving on to the new level does use it up
+  assert.equal(store.getSnapshot().justUnlocked, null);
+
+  const b = new GameStore(new MemoryStorage());
+  clearRun(b, 801, 900);
+  assert.equal(b.getSnapshot().justFinishedWorld, 8);
+  b.restart();
+  assert.equal(b.getSnapshot().justFinishedWorld, 8, 'the same holds for a world that was just finished');
+});
+
 console.log('\ncampaign data');
 test('manifest is versioned and complete', () => {
   assert.equal(manifest.version, 1);
